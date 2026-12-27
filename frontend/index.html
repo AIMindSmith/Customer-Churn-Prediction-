@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PulseChurn — Customer Churn Predictor</title>
+  <meta name="description" content="Real-time telecom customer churn probability scoring and retention insights powered by FastAPI and machine learning." />
+  <meta property="og:title" content="PulseChurn — Customer Churn Predictor" />
+  <meta property="og:description" content="Predict customer churn risk, inspect key risk drivers, and surface retention actions in real time." />
+  <meta property="og:type" content="website" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+
+  <header class="topbar">
+    <div class="topbar__inner">
+      <div class="brand">
+        <span class="brand__mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M22 12h-4l-3 9L9 3l-3 9H2" />
+          </svg>
+        </span>
+        <div>
+          <span class="brand__name">PulseChurn</span>
+          <span class="brand__tag">Retention Intelligence</span>
+        </div>
+      </div>
+
+      <div class="topbar__actions">
+        <div id="api-status" class="status-pill status-pill--checking" role="status" aria-live="polite">
+          <span class="status-pill__dot" aria-hidden="true"></span>
+          <span id="api-status-text">Checking API…</span>
+        </div>
+        <button id="reload-model-btn" class="icon-btn" type="button" title="Reload joblib model" aria-label="Reload joblib model">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+            <polyline points="21 3 21 9 15 9" />
+          </svg>
+        </button>
+        <button id="theme-toggle" class="icon-btn" type="button" title="Toggle color theme" aria-label="Toggle color theme">
+          <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4" />
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+          </svg>
+          <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main-content" class="container">
+    <section class="hero">
+      <div class="hero__copy">
+        <h1>Predict customer churn before revenue leaves.</h1>
+        <p>Enter a subscriber profile to score churn probability via the FastAPI pipeline, compare decision thresholds, and generate actionable retention steps.</p>
+      </div>
+      <div class="presets" aria-label="Quick-fill customer presets">
+        <span class="presets__label">Try a preset</span>
+        <div class="presets__group">
+          <button type="button" class="chip-btn" data-preset="high-risk">High-Risk Newcomer</button>
+          <button type="button" class="chip-btn" data-preset="balanced">Mid-Tenure DSL</button>
+          <button type="button" class="chip-btn" data-preset="loyal">Loyal Two-Year</button>
+        </div>
+      </div>
+    </section>
+
+    <div id="global-alert" class="alert alert--warning" role="alert" hidden>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+        <line x1="12" y1="9" x2="12" y2="13" />
+        <line x1="12" y1="17" x2="12.01" y2="17" />
+      </svg>
+      <div class="alert__body">
+        <strong id="global-alert-title">Notice</strong>
+        <p id="global-alert-message"></p>
+      </div>
+    </div>
+
+    <div class="workspace">
+      <section class="card form-card" aria-labelledby="form-heading">
+        <div class="card__header">
+          <div>
+            <h2 id="form-heading">Customer Profile</h2>
+            <p class="card__subtitle">All 19 features match the trained model schema.</p>
+          </div>
+          <button id="reset-form-btn" type="button" class="ghost-btn">Reset</button>
+        </div>
+
+        <form id="churn-form" novalidate>
+          <fieldset class="field-group">
+            <legend>Demographics & Account</legend>
+            <div class="grid grid--2">
+              <div class="field">
+                <label for="gender">Gender</label>
+                <select id="gender" name="gender" required>
+                  <option value="Female">Female</option>
+                  <option value="Male">Male</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="SeniorCitizen">Senior Citizen</label>
+                <select id="SeniorCitizen" name="SeniorCitizen" required>
+                  <option value="0">No</option>
+                  <option value="1">Yes</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="Partner">Partner</label>
+                <select id="Partner" name="Partner" required>
+                  <option value="No">No</option>
+                  <option value="Yes">Yes</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="Dependents">Dependents</label>
+                <select id="Dependents" name="Dependents" required>
+                  <option value="No">No</option>
+                  <option value="Yes">Yes</option>
+                </select>
+              </div>
+            </div>
+          </fieldset>
+
+          <fieldset class="field-group">
+            <legend>Contract & Billing</legend>
+            <div class="grid grid--2">
+              <div class="field">
+                <label for="Contract">Contract Type</label>
+                <select id="Contract" name="Contract" required>
+                  <option value="Month-to-month">Month-to-month</option>
+                  <option value="One year">One year</option>
+                  <option value="Two year">Two year</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="PaymentMethod">Payment Method</label>
+                <select id="PaymentMethod" name="PaymentMethod" required>
+                  <option value="Electronic check">Electronic check</option>
+                  <option value="Mailed check">Mailed check</option>
+                  <option value="Bank transfer (automatic)">Bank transfer (automatic)</option>
+                  <option value="Credit card (automatic)">Credit card (automatic)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="PaperlessBilling">Paperless Billing</label>
+                <select id="PaperlessBilling" name="PaperlessBilling" required>
+                  <option value="Yes">Yes</option>
+                  <option value="No">No</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="tenure">Tenure (months)</label>
+                <input id="tenure" name="tenure" type="number" min="0" max="120" step="1" value="6" required aria-describedby="tenure-error" />
+                <span id="tenure-error" class="field__error" aria-live="polite"></span>
+              </div>
+              <div class="field">
+                <label for="MonthlyCharges">Monthly Charges ($)</label>
+                <input id="MonthlyCharges" name="MonthlyCharges" type="number" min="0" max="500" step="0.05" value="84.50" required aria-describedby="MonthlyCharges-error" />
+                <span id="MonthlyCharges-error" class="field__error" aria-live="polite"></span>
+              </div>
+              <div class="field">
+                <div class="field__label-row">
+                  <label for="TotalCharges">Total Charges ($)</label>
+                  <button id="calc-total-btn" type="button" class="link-btn">Auto-calc</button>
+                </div>
+                <input id="TotalCharges" name="TotalCharges" type="number" min="0" max="50000" step="0.05" value="507.00" required aria-describedby="TotalCharges-error" />
+                <span id="TotalCharges-error" class="field__error" aria-live="polite"></span>
+              </div>
+            </div>
+          </fieldset>
+
+          <fieldset class="field-group">
+            <legend>Phone & Internet Services</legend>
+            <div class="grid grid--2">
+              <div class="field">
+                <label for="PhoneService">Phone Service</label>
+                <select id="PhoneService" name="PhoneService" required>
+                  <option value="Yes">Yes</option>
+                  <option value="No">No</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="MultipleLines">Multiple Lines</label>
+                <select id="MultipleLines" name="MultipleLines" required>
+                  <option value="No">No</option>
+                  <option value="Yes">Yes</option>
+                  <option value="No phone service">No phone service</option>
+                </select>
+              </div>
+              <div class="field field--full">
+                <label for="InternetService">Internet Service</label>
+                <select id="InternetService" name="InternetService" required>
+                  <option value="Fiber optic">Fiber optic</option>
+                  <option value="DSL">DSL</option>
+                  <option value="No">No</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="grid grid--3 services-grid">
+              <div class="field">
+                <label for="OnlineSecurity">Online Security</label>
+                <select id="OnlineSecurity" name="OnlineSecurity" required>
+                  <option value="No">No</option>
+                  <option value="Yes">Yes</option>
+                  <option value="No internet service">No internet service</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="OnlineBackup">Online Backup</label>
+                <select id="OnlineBackup" name="OnlineBackup" required>
+                  <option value="No">No</option>
+                  <option value="Yes">Yes</option>
+                  <option value="No internet service">No internet service</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="DeviceProtection">Device Protection</label>
+                <select id="DeviceProtection" name="DeviceProtection" required>
+                  <option value="No">No</option>
+                  <option value="Yes">Yes</option>
+                  <option value="No internet service">No internet service</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="TechSupport">Tech Support</label>
+                <select id="TechSupport" name="TechSupport" required>
+                  <option value="No">No</option>
+                  <option value="Yes">Yes</option>
+                  <option value="No internet service">No internet service</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="StreamingTV">Streaming TV</label>
+                <select id="StreamingTV" name="StreamingTV" required>
+                  <option value="No">No</option>
+                  <option value="Yes">Yes</option>
+                  <option value="No internet service">No internet service</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="StreamingMovies">Streaming Movies</label>
+                <select id="StreamingMovies" name="StreamingMovies" required>
+                  <option value="No">No</option>
+                  <option value="Yes">Yes</option>
+                  <option value="No internet service">No internet service</option>
+                </select>
+              </div>
+            </div>
+          </fieldset>
+
+          <div class="submit-bar">
+            <div class="threshold-inline">
+              <label for="threshold">Decision threshold: <strong id="threshold-value">0.50</strong></label>
+              <input id="threshold" name="threshold" type="range" min="0.10" max="0.90" step="0.01" value="0.50" />
+            </div>
+            <button id="submit-btn" type="submit" class="primary-btn">
+              <span class="btn-spinner" aria-hidden="true"></span>
+              <span id="submit-btn-text">Predict Churn Risk</span>
+            </button>
+          </div>
+        </form>
+      </section>
+
+      <aside class="results-column" aria-live="polite">
+        <section class="card result-card">
+          <div class="card__header">
+            <div>
+              <h2>Prediction Result</h2>
+              <p class="card__subtitle" id="result-model-meta">Model: awaiting prediction</p>
+            </div>
+            <span id="risk-badge" class="risk-badge risk-badge--neutral">Ready</span>
+          </div>
+
+          <div id="result-empty" class="empty-state">
+            <div class="empty-state__icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="10" />
+                <path d="M12 6v6l4 2" />
+              </svg>
+            </div>
+            <h3>Run your first score</h3>
+            <p>Pick a preset above or fill in the customer profile, then click <strong>Predict Churn Risk</strong>.</p>
+          </div>
+
+          <div id="result-content" class="result-content" hidden>
+            <div class="gauge-wrap">
+              <svg class="gauge" viewBox="0 0 180 180" aria-hidden="true">
+                <circle class="gauge__track" cx="90" cy="90" r="76" />
+                <circle id="gauge-progress" class="gauge__progress" cx="90" cy="90" r="76" />
+              </svg>
+              <div class="gauge__center">
+                <span id="gauge-percent" class="gauge__value">0.0%</span>
+                <span class="gauge__label">Churn Risk</span>
+              </div>
+            </div>
+
+            <div class="verdict">
+              <span id="verdict-label" class="verdict__title">—</span>
+              <span id="verdict-sub" class="verdict__sub">Evaluated against threshold</span>
+            </div>
+
+            <div class="metrics-row">
+              <div class="metric-tile">
+                <span class="metric-tile__label">Churn Prob.</span>
+                <span id="metric-churn" class="metric-tile__value">—</span>
+              </div>
+              <div class="metric-tile">
+                <span class="metric-tile__label">Retention Prob.</span>
+                <span id="metric-retain" class="metric-tile__value">—</span>
+              </div>
+              <div class="metric-tile">
+                <span class="metric-tile__label">Threshold</span>
+                <span id="metric-threshold" class="metric-tile__value">0.50</span>
+              </div>
+            </div>
+
+            <div class="insight-section">
+              <h3>Key Risk Drivers</h3>
+              <ul id="risk-factors-list" class="factor-list"></ul>
+            </div>
+
+            <div class="insight-section">
+              <h3>Recommended Actions</h3>
+              <ul id="recommendations-list" class="rec-list"></ul>
+            </div>
+          </div>
+        </section>
+
+        <section class="card history-card">
+          <div class="card__header">
+            <div>
+              <h2>Recent Checks</h2>
+              <p class="card__subtitle">Stored locally in this browser.</p>
+            </div>
+            <button id="clear-history-btn" type="button" class="ghost-btn">Clear</button>
+          </div>
+          <ul id="history-list" class="history-list">
+            <li class="history-empty">No predictions recorded yet.</li>
+          </ul>
+        </section>
+      </aside>
+    </div>
+  </main>
+
+  <footer class="footer">
+    <p>Connected to FastAPI <code>POST /api/predict</code> · Swagger docs available at <a href="/docs">/docs</a></p>
+  </footer>
+
+  <script src="/static/app.js" defer></script>
+</body>
+</html>

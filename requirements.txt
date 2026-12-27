@@ -7,3 +7,6 @@ xgboost
 joblib
 ipykernel
 nbconvert
+fastapi
+uvicorn[standard]
+pydantic
