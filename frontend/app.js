@@ -4,13 +4,45 @@
   const THEME_KEY = "pulsechurn_theme_v1";
   const MAX_HISTORY = 6;
 
-  const API_BASE =
-    window.location.protocol === "file:" ||
-    (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1") &&
-      window.location.port !== "8000" &&
-      window.location.port !== ""
-      ? "http://127.0.0.1:8000"
-      : "";
+  const DEPLOYED_API_URL = "https://customer-churn-prediction-4p4l.onrender.com";
+  const LOCAL_API_URL = "http://127.0.0.1:8000";
+  const REQUEST_TIMEOUT_MS = 45000;
+
+  function resolveApiConfig() {
+    const isSameOriginRender = window.location.origin === DEPLOYED_API_URL;
+    const isLocalFastApi =
+      (window.location.hostname === "localhost" ||
+        window.location.hostname === "127.0.0.1") &&
+      window.location.port === "8000";
+
+    if (isSameOriginRender) {
+      return {
+        baseUrl: "",
+        targetLabel: "Render",
+        displayUrl: DEPLOYED_API_URL,
+        isRemote: true,
+      };
+    }
+
+    if (isLocalFastApi) {
+      return {
+        baseUrl: "",
+        targetLabel: "Local",
+        displayUrl: LOCAL_API_URL,
+        isRemote: false,
+      };
+    }
+
+    return {
+      baseUrl: DEPLOYED_API_URL,
+      targetLabel: "Render",
+      displayUrl: DEPLOYED_API_URL,
+      isRemote: true,
+    };
+  }
+
+  const API_CONFIG = resolveApiConfig();
+  const API_BASE = API_CONFIG.baseUrl;
 
   const INTERNET_ADDONS = [
     "OnlineSecurity",
@@ -117,6 +149,8 @@
     recommendationsList: document.getElementById("recommendations-list"),
     historyList: document.getElementById("history-list"),
     clearHistoryBtn: document.getElementById("clear-history-btn"),
+    apiEndpointLabel: document.getElementById("api-endpoint-label"),
+    docsLink: document.getElementById("docs-link"),
   };
 
   let lastResult = null;
@@ -152,46 +186,71 @@
     elements.apiStatusText.textContent = text;
   }
 
-  async function checkHealth() {
+  function syncFooterContext() {
+    if (elements.apiEndpointLabel) {
+      elements.apiEndpointLabel.textContent = `${API_CONFIG.displayUrl}/api/predict`;
+    }
+    if (elements.docsLink) {
+      elements.docsLink.href = `${API_CONFIG.displayUrl}/docs`;
+      elements.docsLink.textContent = `${API_CONFIG.targetLabel} Swagger Docs`;
+    }
+  }
+
+  async function fetchWithTimeout(url, options = {}, timeoutMs = REQUEST_TIMEOUT_MS) {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), timeoutMs);
     try {
-      const response = await fetch(`${API_BASE}/health`);
+      return await fetch(url, { ...options, signal: controller.signal });
+    } finally {
+      window.clearTimeout(timer);
+    }
+  }
+
+  async function checkHealth() {
+    setApiStatus(
+      "checking",
+      API_CONFIG.isRemote ? "Connecting to Render…" : "Checking Local API…"
+    );
+    try {
+      const response = await fetchWithTimeout(`${API_BASE}/health`);
       if (!response.ok) {
         throw new Error(`HTTP ${response.status}`);
       }
       const data = await response.json();
       if (data.model_loaded) {
-        setApiStatus("online", `Ready · ${data.model_name}`);
+        setApiStatus("online", `${API_CONFIG.targetLabel} · ${data.model_name}`);
         hideAlert();
       } else {
-        setApiStatus("degraded", "Model not found");
+        setApiStatus("degraded", `${API_CONFIG.targetLabel} · Model missing`);
         showAlert(
-          "Model file missing",
+          "Model file missing on backend",
           data.message || "Run the notebook to generate churn_model.joblib, then click reload.",
           "warning"
         );
       }
     } catch {
-      setApiStatus("offline", "API offline");
-      showAlert(
-        "FastAPI server unreachable",
-        "Start the backend with: python -m uvicorn main:app --reload",
-        "error"
-      );
+      setApiStatus("offline", `${API_CONFIG.targetLabel} offline`);
+      const guidance = API_CONFIG.isRemote
+        ? `Could not reach deployed backend at ${API_CONFIG.displayUrl}. Render free instances sleep when idle—wait ~30 seconds and click the reload button.`
+        : "Start the local backend with: python -m uvicorn main:app --reload";
+      showAlert("FastAPI backend unreachable", guidance, "error");
     }
   }
 
   async function reloadModel() {
     elements.reloadModelBtn.disabled = true;
     try {
-      const response = await fetch(`${API_BASE}/api/model/reload`, { method: "POST" });
+      const response = await fetchWithTimeout(`${API_BASE}/api/model/reload`, {
+        method: "POST",
+      });
       const data = await response.json();
       if (!response.ok) {
         throw new Error(data?.error?.message || "Reload failed.");
       }
-      setApiStatus("online", `Ready · ${data.model_name}`);
+      setApiStatus("online", `${API_CONFIG.targetLabel} · ${data.model_name}`);
       hideAlert();
     } catch (err) {
-      setApiStatus("degraded", "Model not found");
+      setApiStatus("degraded", `${API_CONFIG.targetLabel} · Reload failed`);
       showAlert("Could not reload model", err.message, "warning");
     } finally {
       elements.reloadModelBtn.disabled = false;
@@ -437,7 +496,7 @@
     hideAlert();
     setLoading(true);
     try {
-      const response = await fetch(`${API_BASE}/api/predict`, {
+      const response = await fetchWithTimeout(`${API_BASE}/api/predict`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
@@ -447,26 +506,27 @@
         const message = data?.error?.message || `Request failed (${response.status}).`;
         showAlert("Prediction failed", message, response.status === 503 ? "warning" : "error");
         if (response.status === 503) {
-          setApiStatus("degraded", "Model not found");
+          setApiStatus("degraded", `${API_CONFIG.targetLabel} · Model missing`);
         }
         return;
       }
       renderPrediction(data);
       addHistoryEntry(payload, data);
-      setApiStatus("online", `Ready · ${data.model_name}`);
-    } catch {
-      showAlert(
-        "Network error",
-        "Could not reach the FastAPI server. Make sure uvicorn main:app is running.",
-        "error"
-      );
-      setApiStatus("offline", "API offline");
+      setApiStatus("online", `${API_CONFIG.targetLabel} · ${data.model_name}`);
+    } catch (err) {
+      const isTimeout = err && err.name === "AbortError";
+      const message = isTimeout
+        ? `Request timed out waiting for ${API_CONFIG.displayUrl}. Render free tier may still be waking up—please retry.`
+        : `Could not reach ${API_CONFIG.displayUrl}. Verify the FastAPI server is live and CORS allows this origin.`;
+      showAlert("Network error", message, "error");
+      setApiStatus("offline", `${API_CONFIG.targetLabel} offline`);
     } finally {
       setLoading(false);
     }
   }
 
   initTheme();
+  syncFooterContext();
   syncServiceDependencies();
   renderHistory();
   checkHealth();
